@@ -44,6 +44,7 @@ public class NameHighlighter implements ModInitializer {
 								player.sendMessage(Text.literal("Crosshair Name Has Been Reset."), false);
 								return 1;
 							}))
+					.then(CommandManager.literal("set")
 					.then(CommandManager.argument("name", StringArgumentType.greedyString())
 							.executes(ctx -> {
 								ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
@@ -56,7 +57,7 @@ public class NameHighlighter implements ModInitializer {
 								player.sendMessage(Text.literal("Crosshair Name Has Been Set To: ").append(parseFormattedText(rawInput)), false);
 								return 1;
 							}))
-			);
+			));
 		});
 	}
 

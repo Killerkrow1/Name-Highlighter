@@ -3,15 +3,15 @@
 	"id": "namehighlighter",
 	"version": "${version}",
 	"name": "NameHighlighter",
-	"description": "This is an example description! Tell everyone what your mod is about!",
+	"description": "A simple mod that makes a configurable display name apply under your crosshair",
 	"authors": [
-		"Me!"
+		"Killerkrow - Dev, Doctor4t - Inspiration"
 	],
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"homepage": "https://kkrow.carrd.co/",
+		"sources": "https://github.com/Killerkrow1/Name-Highlighter"
 	},
-	"license": "CC0-1.0",
+	"license": "MIT",
 	"icon": "assets/namehighlighter/icon.png",
 	"environment": "*",
 	"entrypoints": {
