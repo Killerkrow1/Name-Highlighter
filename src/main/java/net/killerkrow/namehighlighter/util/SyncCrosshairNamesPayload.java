@@ -14,7 +14,7 @@ import java.util.UUID;
 
 public record SyncCrosshairNamesPayload(Map<UUID, String> names) implements CustomPayload {
     public static final CustomPayload.Id<SyncCrosshairNamesPayload> ID =
-            new CustomPayload.Id<>(Identifier.of(NameHighlighter.MOD_ID, "sync_names"));
+            new CustomPayload.Id<>(Identifier.of(NameHighlighter.MOD_ID, "sync_crosshair_names"));
 
     public static final PacketCodec<RegistryByteBuf, SyncCrosshairNamesPayload> CODEC = PacketCodec.tuple(
             PacketCodecs.map(HashMap::new, Uuids.PACKET_CODEC, PacketCodecs.STRING),

@@ -3,14 +3,13 @@ package net.killerkrow.namehighlighter;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import eu.midnightdust.lib.config.MidnightConfig;
 import net.fabricmc.api.ModInitializer;
-
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.killerkrow.namehighlighter.config.CrosshairNameConfig;
 import net.killerkrow.namehighlighter.util.*;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
@@ -23,55 +22,63 @@ public class NameHighlighter implements ModInitializer {
 	public void onInitialize() {
 		MidnightConfig.init(MOD_ID, CrosshairNameConfig.class);
 
-		//registers the S2C packet
 		PayloadTypeRegistry.playS2C().register(SyncCrosshairNamesPayload.ID, SyncCrosshairNamesPayload.CODEC);
 
-		//syncs saved names when a player joins
+// Sync all saved names when a player joins the server
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			CrosshairNameState state = CrosshairNameState.getServerState(server);
-			ServerPlayNetworking.send(handler.player, new SyncCrosshairNamesPayload(state.getAllNames()));
+			ServerPlayNetworking.send(handler.player, new SyncCrosshairNamesPayload(state.customNames));
 		});
 
-		//registers the commands, both set name and the reset one
+		//command registery
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
 			dispatcher.register(CommandManager.literal("crosshairname")
+					.then(CommandManager.literal("set")
+							.then(CommandManager.argument("name", StringArgumentType.greedyString())
+									.executes(context -> {
+										ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
+										String rawName = StringArgumentType.getString(context, "name");
+										MinecraftServer server = context.getSource().getServer();
+
+										CrosshairNameState state = CrosshairNameState.getServerState(server);
+										state.customNames.put(player.getUuid(), rawName);
+										state.markDirty();
+
+										SyncCrosshairNamesPayload payload = new SyncCrosshairNamesPayload(state.customNames);
+										for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+											ServerPlayNetworking.send(p, payload);
+										}
+
+										context.getSource().sendFeedback(() ->
+												Text.literal("Crosshair Name Has Been Set To: ").append(formatName(rawName)), false);
+										return 1;
+									})
+							)
+					)
 					.then(CommandManager.literal("reset")
-							.executes(ctx -> {
-								ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
-								CrosshairNameState state = CrosshairNameState.getServerState(ctx.getSource().getServer());
-								state.setName(player.getUuid(), null);
+							.executes(context -> {
+								ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
+								MinecraftServer server = context.getSource().getServer();
 
-								syncToAll(ctx.getSource().getServer(), state);
-								player.sendMessage(Text.literal("Crosshair Name Has Been Reset."), false);
+								CrosshairNameState state = CrosshairNameState.getServerState(server);
+								state.customNames.remove(player.getUuid());
+								state.markDirty();
+
+								SyncCrosshairNamesPayload payload = new SyncCrosshairNamesPayload(state.customNames);
+								for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+									ServerPlayNetworking.send(p, payload);
+								}
+
+								context.getSource().sendFeedback(() -> Text.literal("Crosshair Name Has Been Reset."), false);
 								return 1;
-							}))
-					.then(CommandManager.argument("name", StringArgumentType.greedyString())
-							.executes(ctx -> {
-								ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
-								String rawInput = StringArgumentType.getString(ctx, "name");
-
-								CrosshairNameState state = CrosshairNameState.getServerState(ctx.getSource().getServer());
-								state.setName(player.getUuid(), rawInput);
-
-								syncToAll(ctx.getSource().getServer(), state);
-								player.sendMessage(Text.literal("Crosshair Name Has Been Set To: ").append(parseFormattedText(rawInput)), false);
-								return 1;
-							}))
+							})
+					)
 			);
 		});
 	}
 
-	private void syncToAll(net.minecraft.server.MinecraftServer server, CrosshairNameState state) {
-		SyncCrosshairNamesPayload payload = new SyncCrosshairNamesPayload(state.getAllNames());
-		for (ServerPlayerEntity p : PlayerLookup.all(server)) {
-			ServerPlayNetworking.send(p, payload);
-		}
-	}
-
-	public static Text parseFormattedText(String raw) {
-		//converts the & to that weird line so that minecraft formatting works, but && goes to & in case someone wants it
-		String formatted = raw.replaceAll("&([0-9a-fA-Fk-oK-OrR])", "§$1").replace("&&", "&");
-		return Text.literal(formatted);
+	public static Text formatName(String raw) {
+		return Text.literal(raw.replace('&', '§'));
 	}
 
 	public static Identifier id(String path) {

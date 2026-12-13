@@ -2,23 +2,20 @@ package net.killerkrow.namehighlighter;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
-import net.killerkrow.namehighlighter.util.*;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.killerkrow.namehighlighter.util.SyncCrosshairNamesPayload;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.hit.HitResult;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
 public class NameHighlighterClient implements ClientModInitializer {
-    public static final Map<UUID, Text> CLIENT_NAMES = new HashMap<>();
+    public static final Map<UUID, String> CLIENT_NAMES = new HashMap<>();
 
     @Override
     public void onInitializeClient() {
@@ -26,36 +23,35 @@ public class NameHighlighterClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(SyncCrosshairNamesPayload.ID, (payload, context) -> {
             context.client().execute(() -> {
                 CLIENT_NAMES.clear();
-                payload.names().forEach((uuid, raw) ->
-                        CLIENT_NAMES.put(uuid, NameHighlighter.parseFormattedText(raw))
-                );
+                CLIENT_NAMES.putAll(payload.names());
             });
         });
 
-        //render text under crosshair
-        HudElementRegistry.attachElementAfter(
-                VanillaHudElements.CROSSHAIR,
-                Identifier.of(NameHighlighter.MOD_ID, "target_player_name"),
-                NameHighlighterClient::renderCrosshairName
-        );
-    }
+        // Renders under the crosshair
+        HudRenderCallback.EVENT.register((drawContext, tickCounter) -> {
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client.player == null || client.options.hudHidden) return;
 
-    private static void renderCrosshairName(DrawContext context, RenderTickCounter tickCounter) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.options.hudHidden) return;
+            HitResult hit = client.crosshairTarget;
+            if (hit != null && hit.getType() == HitResult.Type.ENTITY) {
+                EntityHitResult entityHit = (EntityHitResult) hit;
+                if (entityHit.getEntity() instanceof PlayerEntity targetPlayer) {
+                    if (targetPlayer.isInvisibleTo(client.player)) return;
 
-        if (client.crosshairTarget instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof PlayerEntity targetPlayer) {
-            //default name if not one set
-            Text displayName = CLIENT_NAMES.getOrDefault(targetPlayer.getUuid(), targetPlayer.getName());
+                    String customRaw = CLIENT_NAMES.get(targetPlayer.getUuid());
+                    Text displayText = (customRaw != null)
+                            ? Text.literal(customRaw.replace('&', '§'))
+                            : targetPlayer.getName();
 
-            int screenWidth = context.getScaledWindowWidth();
-            int screenHeight = context.getScaledWindowHeight();
+                    int screenWidth = drawContext.getScaledWindowWidth();
+                    int screenHeight = drawContext.getScaledWindowHeight();
 
-            int textWidth = client.textRenderer.getWidth(displayName);
-            int x = (screenWidth - textWidth) / 2; //center of the screen I think
-            int y = (screenHeight / 2) + 12; // pixels below crossbar
+                    int x = screenWidth / 2;
+                    int y = (screenHeight / 2) + 12;
 
-            context.drawTextWithShadow(client.textRenderer, displayName, x, y, 0xFFFFFFFF);
-        }
+                    drawContext.drawCenteredTextWithShadow(client.textRenderer, displayText, x, y, 0xFFFFFF);
+                }
+            }
+        });
     }
 }
